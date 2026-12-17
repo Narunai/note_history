@@ -174,7 +174,23 @@ public sealed class HistoryStore
         if (string.Equals(prevHash, newHash, StringComparison.Ordinal))
             return null;
 
-        return SaveVersionSnapshot(filePath, previousBytes, note, timestamp);
+        var normalized = NormalizePath(filePath);
+        var fileId = ComputeFileId(normalized);
+        lock (_sync)
+        {
+            var fileDir = Path.Combine(FilesRoot, fileId);
+            var latest = LoadVersionsUnsafe(fileDir)
+                .OrderByDescending(v => v.VersionNumber)
+                .FirstOrDefault();
+            if (latest is not null &&
+                string.Equals(latest.Sha256, prevHash, StringComparison.Ordinal) &&
+                string.Equals(latest.Note ?? string.Empty, note ?? string.Empty, StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+
+        return SaveVersionSnapshot(normalized, previousBytes, note, timestamp);
     }
 
     public VersionEntry SaveVersionSnapshot(

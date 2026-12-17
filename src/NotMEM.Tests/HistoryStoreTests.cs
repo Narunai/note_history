@@ -42,6 +42,11 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.NotNull(captured2);
         Assert.Equal(2, captured2!.VersionNumber);
 
+        // Consecutive race with identical previousBytes must be deduplicated
+        var v3 = Encoding.UTF8.GetBytes("บรรทัดสุดท้าย เวอร์ชัน 3");
+        var duplicateRace = _store.CapturePreviousVersionIfChanged(notePath, v1, v3);
+        Assert.Null(duplicateRace);
+
         var list = _store.GetVersions(notePath);
         Assert.Equal(2, list.Count);
         Assert.Equal(2, list[0].VersionNumber); // Newest first

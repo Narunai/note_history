@@ -14,10 +14,12 @@ public sealed class FileSaveWatcher : IDisposable
     private readonly int _debounceMs;
     private readonly FileSystemWatcher _watcher;
     private readonly Timer _debounceTimer;
+    private readonly Timer _baselineSyncTimer;
     private readonly object _sync = new();
 
     private byte[] _baselineBytes;
     private int _suppressCount;
+    private long _suppressUntilTicks;
     private bool _disposed;
 
     public string FilePath => _filePath;
@@ -35,6 +37,7 @@ public sealed class FileSaveWatcher : IDisposable
         _baselineBytes = ReadFileWithRetry(_filePath) ?? [];
 
         _debounceTimer = new Timer(_ => HandleDebouncedChange(), null, Timeout.Infinite, Timeout.Infinite);
+        _baselineSyncTimer = new Timer(_ => UpdateBaselineFromDisk(), null, Timeout.Infinite, Timeout.Infinite);
 
         var dir = Path.GetDirectoryName(_filePath)
             ?? throw new InvalidOperationException("Target file has no parent directory.");
@@ -51,24 +54,82 @@ public sealed class FileSaveWatcher : IDisposable
         _watcher.Renamed += OnRenamedEvent;
     }
 
+    private bool IsSuppressed() =>
+        Volatile.Read(ref _suppressCount) > 0 ||
+        Environment.TickCount64 < Volatile.Read(ref _suppressUntilTicks);
+
     public void RunSuppressed(Action action)
     {
         Interlocked.Increment(ref _suppressCount);
         try
         {
+            CancelPendingDebounce();
             action();
             UpdateBaselineFromDisk();
         }
         finally
         {
-            // Keep suppression slightly past OS notification flush
-            var timer = new Timer(_ => Interlocked.Decrement(ref _suppressCount), null, _debounceMs + 150, Timeout.Infinite);
-            _ = timer;
+            ExtendSuppressionWindow(_debounceMs + 250);
+            Interlocked.Decrement(ref _suppressCount);
+        }
+    }
+
+    /// <summary>
+    /// Called immediately after an in-editor Ctrl+S save is already handled by LiveVersionSession
+    /// so the upcoming OS disk flush does not capture a duplicate version.
+    /// </summary>
+    public void SuppressExpectedSave(byte[] expectedBytes, int suppressMs = 900, int diskSyncDelayMs = 600)
+    {
+        if (_disposed)
+            return;
+
+        CancelPendingDebounce();
+        lock (_sync)
+        {
+            _baselineBytes = expectedBytes.ToArray();
+        }
+
+        var effectiveSuppressMs = Math.Max(suppressMs, diskSyncDelayMs + _debounceMs + 150);
+        ExtendSuppressionWindow(effectiveSuppressMs);
+
+        try
+        {
+            _baselineSyncTimer.Change(Math.Max(50, diskSyncDelayMs), Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void ExtendSuppressionWindow(int durationMs)
+    {
+        var targetTicks = Environment.TickCount64 + Math.Max(0, durationMs);
+        while (true)
+        {
+            var current = Volatile.Read(ref _suppressUntilTicks);
+            if (current >= targetTicks)
+                return;
+            if (Interlocked.CompareExchange(ref _suppressUntilTicks, targetTicks, current) == current)
+                return;
+        }
+    }
+
+    private void CancelPendingDebounce()
+    {
+        try
+        {
+            _debounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
     public void UpdateBaselineFromDisk()
     {
+        if (_disposed)
+            return;
+
         var current = ReadFileWithRetry(_filePath);
         if (current is not null)
         {
@@ -103,7 +164,7 @@ public sealed class FileSaveWatcher : IDisposable
 
     private void ScheduleDebounce()
     {
-        if (_disposed || Volatile.Read(ref _suppressCount) > 0)
+        if (_disposed || IsSuppressed())
             return;
 
         try
@@ -117,7 +178,7 @@ public sealed class FileSaveWatcher : IDisposable
 
     private void HandleDebouncedChange()
     {
-        if (_disposed || Volatile.Read(ref _suppressCount) > 0)
+        if (_disposed || IsSuppressed())
             return;
 
         EvaluateDiskChange();
@@ -182,5 +243,6 @@ public sealed class FileSaveWatcher : IDisposable
         _watcher.EnableRaisingEvents = false;
         _watcher.Dispose();
         _debounceTimer.Dispose();
+        _baselineSyncTimer.Dispose();
     }
 }

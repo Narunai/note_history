@@ -61,6 +61,50 @@ public sealed class FileSaveWatcherTests : IDisposable
         Assert.Empty(_store.GetVersions(notePath));
     }
 
+    [Fact]
+    public void CtrlS_WithSuppressExpectedSave_CapturesOnlyOnceAndKeepsTrackingSubsequentSaves()
+    {
+        var notePath = Path.Combine(_tempDir, "ctrl_s_dedup.txt");
+        var initialBytes = Encoding.UTF8.GetBytes("Version 0");
+        File.WriteAllBytes(notePath, initialBytes);
+
+        var session = new LiveVersionSession(_store);
+        session.SwitchContext(notePath, initialBytes);
+
+        int watcherEvents = 0;
+        using var watcher = new FileSaveWatcher(_store, notePath, debounceMs: 80);
+        watcher.VersionCaptured += _ => Interlocked.Increment(ref watcherEvents);
+
+        // Simulate Ctrl+S: live editor has "Version 1", LiveVersionSession captures "Version 0",
+        // SuppressExpectedSave suppresses the watcher's disk-flush race, then Notepad writes disk 20ms later.
+        var editedBytes = Encoding.UTF8.GetBytes("Version 1");
+        watcher.SuppressExpectedSave(editedBytes, suppressMs: 500, diskSyncDelayMs: 200);
+        var ctrlSResult = session.HandleCtrlS(editedBytes);
+        Assert.NotNull(ctrlSResult.SavedEntry);
+        Assert.Equal(1, ctrlSResult.SavedEntry!.VersionNumber);
+
+        Thread.Sleep(20);
+        File.WriteAllBytes(notePath, editedBytes);
+
+        // Wait past debounce + suppression + diskSyncDelay
+        Thread.Sleep(650);
+
+        Assert.Equal(0, Volatile.Read(ref watcherEvents));
+        var versionsAfterCtrlS = _store.GetVersions(notePath);
+        Assert.Single(versionsAfterCtrlS);
+        Assert.Equal("Version 0", _store.ReadVersionText(notePath, versionsAfterCtrlS[0].Id));
+
+        // Subsequent external save after suppression window must still capture "Version 1" -> v2
+        using var nextSignal = new ManualResetEventSlim(false);
+        watcher.VersionCaptured += _ => nextSignal.Set();
+        File.WriteAllBytes(notePath, Encoding.UTF8.GetBytes("Version 2"));
+
+        Assert.True(nextSignal.Wait(TimeSpan.FromSeconds(5)), "Expected watcher to resume capturing after Ctrl+S suppression window.");
+        var versionsAfterNext = _store.GetVersions(notePath);
+        Assert.Equal(2, versionsAfterNext.Count);
+        Assert.Equal("Version 1", _store.ReadVersionText(notePath, versionsAfterNext[0].Id));
+    }
+
     public void Dispose()
     {
         try

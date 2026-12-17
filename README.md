@@ -38,3 +38,4 @@ dotnet test src\NotMEM.sln --verbosity minimal
 dotnet publish src\NotMEM.App\NotMEM.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\publish
 ```
 Copy `publish\NotMEM.exe` next to `voice_worker\` and launch `NotMEM.exe`.
+

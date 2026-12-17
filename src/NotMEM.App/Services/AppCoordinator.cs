@@ -433,14 +433,11 @@ public sealed class AppCoordinator : IDisposable
             SetUnlinkedContext(parsedName);
         }
 
-        var result = _liveSession.HandleCtrlS(liveBytes);
+        // Suppress FileSaveWatcher immediately BEFORE calling HandleCtrlS / before Notepad flushes to disk,
+        // otherwise the 220ms watcher debounce races ahead of disk sync and captures the same version twice.
+        _watcher?.SuppressExpectedSave(liveBytes);
 
-        // If a disk FileSaveWatcher is also active for this file, sync its baseline slightly after Notepad writes
-        if (_watcher is not null)
-        {
-            var watcherRef = _watcher;
-            _ = Task.Delay(350).ContinueWith(_ => watcherRef.UpdateBaselineFromDisk());
-        }
+        var result = _liveSession.HandleCtrlS(liveBytes);
 
         RefreshHistoryUi();
         _dockWindow.ShowStatus(result.StatusMessage, isHighlight: result.SavedEntry is not null);

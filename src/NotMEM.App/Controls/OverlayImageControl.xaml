@@ -1,0 +1,97 @@
+<UserControl x:Class="NotMEM.App.Controls.OverlayImageControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             RenderTransformOrigin="0.5,0.5"
+             Focusable="True"
+             KeyDown="UserControl_KeyDown">
+
+    <UserControl.RenderTransform>
+        <RotateTransform x:Name="ImageRotateTransform" Angle="0"/>
+    </UserControl.RenderTransform>
+
+    <UserControl.Resources>
+        <Style x:Key="ResizeHandleStyle" TargetType="Border">
+            <Setter Property="Width" Value="11"/>
+            <Setter Property="Height" Value="11"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Background" Value="#FF2C2C2C"/>
+            <Setter Property="BorderBrush" Value="#FFB8B8B8"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid ClipToBounds="False">
+        <!-- Main Image Body (Drag anywhere on image) -->
+        <Border x:Name="ImageHitArea"
+                Background="Transparent"
+                Cursor="SizeAll"
+                MouseLeftButtonDown="ImageBody_MouseLeftButtonDown"
+                MouseMove="ImageBody_MouseMove"
+                MouseLeftButtonUp="ImageBody_MouseLeftButtonUp"
+                MouseWheel="ImageBody_MouseWheel">
+            <Image x:Name="Picture"
+                   Stretch="Fill"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Border>
+
+        <!-- Selection Chrome (Only visible when selected — never collides with text when unselected) -->
+        <Grid x:Name="SelectionChrome" Visibility="Collapsed" ClipToBounds="False">
+            <!-- Selection Border -->
+            <Border BorderBrush="#FFA0A0A0"
+                    BorderThickness="1.5"
+                    IsHitTestVisible="False"
+                    Margin="-1"/>
+
+            <!-- Rotation Stem & Circular Handle at Top Center -->
+            <Canvas HorizontalAlignment="Center" VerticalAlignment="Top" Width="0" Height="0" ClipToBounds="False">
+                <Line X1="0" Y1="0" X2="0" Y2="-26" Stroke="#FFA0A0A0" StrokeThickness="1.5" IsHitTestVisible="False"/>
+                <Border x:Name="RotateHandle"
+                        Canvas.Left="-12"
+                        Canvas.Top="-42"
+                        Width="24"
+                        Height="24"
+                        CornerRadius="12"
+                        Background="#FF2C2C2C"
+                        BorderBrush="#FFB8B8B8"
+                        BorderThickness="1.8"
+                        Cursor="Hand"
+                        ToolTip="ลากเพื่อหมุนรูป (กด Shift ค้างเพื่อล็อกทีละ 15°)"
+                        MouseLeftButtonDown="RotateHandle_MouseLeftButtonDown"
+                        MouseMove="RotateHandle_MouseMove"
+                        MouseLeftButtonUp="RotateHandle_MouseLeftButtonUp">
+                    <TextBlock Text="↻"
+                               Foreground="#FFE5E5E5"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,-1,0,0"
+                               IsHitTestVisible="False"/>
+                </Border>
+                <!-- Live Angle Badge -->
+                <Border x:Name="AngleBadge"
+                        Canvas.Left="16"
+                        Canvas.Top="-41"
+                        Background="#F0272727"
+                        BorderBrush="#FF525252"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="6,2"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="AngleBadgeText" Text="0°" Foreground="#FFE8E8E8" FontSize="11" FontWeight="SemiBold"/>
+                </Border>
+            </Canvas>
+
+            <!-- 8 Resize Handles -->
+            <Border x:Name="HandleNW" Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNWSE" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,-6,0,0" Tag="NorthWest" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleN"  Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNS"   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-6,0,0" Tag="North" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleNE" Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNESW" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-6,0" Tag="NorthEast" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleE"  Style="{StaticResource ResizeHandleStyle}" Cursor="SizeWE"   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-6,0" Tag="East" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleSE" Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNWSE" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-6" Tag="SouthEast" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleS"  Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNS"   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-6" Tag="South" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleSW" Style="{StaticResource ResizeHandleStyle}" Cursor="SizeNESW" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6,0,0,-6" Tag="SouthWest" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+            <Border x:Name="HandleW"  Style="{StaticResource ResizeHandleStyle}" Cursor="SizeWE"   HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-6,0,0,0" Tag="West" MouseLeftButtonDown="ResizeHandle_MouseLeftButtonDown" MouseMove="ResizeHandle_MouseMove" MouseLeftButtonUp="ResizeHandle_MouseLeftButtonUp"/>
+        </Grid>
+    </Grid>
+</UserControl>

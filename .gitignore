@@ -1,0 +1,24 @@
+# User data, local models, caches, and runtime virtualenvs
+data/
+voice_runtime/
+NotMEM.exe
+
+# .NET build & publish outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.pdb
+*.exe
+*.dll
+
+# Python caches & tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
